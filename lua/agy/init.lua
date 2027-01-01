@@ -438,6 +438,18 @@ local function register_commands()
     desc = "Display Google Antigravity quota usage in a floating dashboard",
   })
 
+  vim.api.nvim_create_user_command("AgyAgentView", function(opts)
+    exit_visual_mode_if_needed()
+    terminal.toggle_agentview(M.state, {
+      needs_you = opts.bang,
+      extra_args = opts.args ~= "" and opts.args or nil,
+    })
+  end, {
+    nargs = "*",
+    bang = true,
+    desc = "Toggle floating Agy Agent View overlay (! filters to --needs-you)",
+  })
+
   vim.api.nvim_create_user_command("AgyDiffAccept", function()
     diff.accept_current_diff(M.state)
   end, {
@@ -552,6 +564,80 @@ function M.setup(user_config)
 
   M.state.initialized = true
   return M
+end
+
+---@param model_val? string
+---@return string|nil
+local function short_model_label(model_val)
+  if type(model_val) ~= "string" or model_val == "" then
+    return nil
+  end
+  local s = model_val:lower()
+  local tier = s:match("%-(xhigh)$") or s:match("%-(high)$") or s:match("%-(medium)$") or s:match("%-(low)$")
+  local tier_pretty = ({
+    xhigh = "XHigh",
+    high = "High",
+    medium = "Med",
+    low = "Low",
+  })[tier or ""]
+
+  local base = nil
+  if s:find("orchestrator%-neon") then
+    base = "Orch Neon"
+  elseif s:find("orchestrator") then
+    base = "Orch Carbon"
+  elseif s:find("neon") then
+    base = "Neon"
+  elseif s:find("carbon") then
+    base = "Carbon"
+  elseif s:find("helium") then
+    base = "Helium"
+  elseif s:find("hydrogen") then
+    base = "Hydrogen"
+  elseif s:find("argon") then
+    base = "Argon"
+  elseif s:find("opus") then
+    base = "Opus"
+  elseif s:find("sonnet") then
+    base = "Sonnet"
+  end
+
+  if base and tier_pretty then
+    return base .. " " .. tier_pretty
+  elseif base then
+    return base
+  end
+  return model_val
+end
+
+---Whether an Agy terminal session or pending diff is currently active (ideal for lualine `cond`).
+---@return boolean
+function M.is_active()
+  return terminal.is_running() or diff.pending_count() > 0
+end
+
+---Compact statusline string for `lualine.nvim` / custom statuslines.
+---@return string
+function M.statusline()
+  local running = terminal.is_running()
+  local diffs = diff.pending_count()
+  if not running and diffs == 0 then
+    return ""
+  end
+
+  local parts = { "󱚣 Agy" }
+  local label = short_model_label(M.state.selected_model or M.state.config.model)
+  if label then
+    parts[#parts + 1] = "· " .. label
+  end
+  local effort = M.state.selected_effort or M.state.config.effort
+  if effort and effort ~= "" then
+    parts[#parts + 1] = "(" .. effort .. ")"
+  end
+  if diffs > 0 then
+    parts[#parts + 1] = string.format("[diff:%d]", diffs)
+  end
+  return table.concat(parts, " ")
 end
 
 return M

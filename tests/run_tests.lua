@@ -517,6 +517,26 @@ test("AgySlash workflow picker handles prompt, empty-input TUI handoff, immediat
   terminal.send_text = orig_send
 end)
 
+test("statusline() and AgyAgentView floating overlay work cleanly", function()
+  -- Ensure main terminal is running so statusline renders active state
+  vim.cmd("AgyOpen")
+  agy.state.selected_model = "gemini-4-carbon-medium"
+  agy.state.selected_effort = "high"
+  local pill = agy.statusline()
+  assert(pill:find("Agy", 1, true) and pill:find("Carbon Med", 1, true) and pill:find("(high)", 1, true), "bad pill: " .. pill)
+
+  -- Toggle AgyAgentView floating window on and off
+  local wins_before = #vim.api.nvim_list_wins()
+  vim.cmd("AgyAgentView")
+  local wins_open = #vim.api.nvim_list_wins()
+  assert(wins_open == wins_before + 1, "expected floating AgentView window to open")
+  local float_cfg = vim.api.nvim_win_get_config(vim.api.nvim_get_current_win())
+  assert(float_cfg.relative == "editor", "expected relative='editor' float")
+
+  vim.cmd("AgyAgentView")
+  assert(#vim.api.nvim_list_wins() == wins_before, "expected second AgyAgentView to close float")
+end)
+
 pcall(vim.cmd, "AgyClose")
 pcall(agy.stop)
 vim.fn.delete(tmp_root, "rf")

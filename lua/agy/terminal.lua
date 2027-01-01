@@ -19,7 +19,11 @@ local state = {
   fallback_timer = nil,
   last_cwd = nil,
   last_cmd = nil,
+  agentview_buf = nil,
+  agentview_win = nil,
 }
+
+local closing_jobs = {}
 
 local OWNED_VAR = "agy_terminal"
 
@@ -479,9 +483,13 @@ function M.open(agy_state, opts)
       watcher.start({ debounce_ms = cfg.auto_reload_debounce_ms, term_buf = term.buf })
     end
 
+    local tracked_chan = state.job_id
     term:on("TermClose", function()
       local exit_code = vim.v.event and vim.v.event.status or 0
-      local was_closing = state.closing
+      local was_closing = state.closing or (tracked_chan and closing_jobs[tracked_chan])
+      if tracked_chan then
+        closing_jobs[tracked_chan] = nil
+      end
       watcher.stop()
       reset_state()
       if cfg.terminal.auto_close ~= false then
@@ -514,8 +522,9 @@ function M.open(agy_state, opts)
   local job_id = vim.fn.termopen(cmd_string, {
     cwd = cwd,
     env = full_env,
-    on_exit = function(_, code)
-      local was_closing = state.closing
+    on_exit = function(jid, code)
+      local was_closing = state.closing or closing_jobs[jid]
+      closing_jobs[jid] = nil
       local closing_buf = state.buf
       watcher.stop()
       reset_state()
@@ -573,6 +582,7 @@ function M.close()
   state.closing = true
   local chan = state.job_id or vim.bo[buf].channel
   if type(chan) == "number" and chan > 0 then
+    closing_jobs[chan] = true
     pcall(vim.fn.jobstop, chan)
   end
   local win = M.get_active_winid()
@@ -701,6 +711,92 @@ function M.resize_for_diff(agy_state, phase)
     end
   end
   pcall(vim.api.nvim_win_set_width, win, math.max(20, math.floor(vim.o.columns * pct)))
+end
+
+---Toggle a centered rounded floating terminal running `agy agentview`.
+---@param agy_state table
+---@param opts? { extra_args?: string, needs_you?: boolean }
+---@return boolean
+function M.toggle_agentview(agy_state, opts)
+  opts = opts or {}
+
+  -- If already visible, close/hide the floating window
+  if state.agentview_win and vim.api.nvim_win_is_valid(state.agentview_win) then
+    pcall(vim.api.nvim_win_close, state.agentview_win, true)
+    state.agentview_win = nil
+    if state.agentview_buf and vim.api.nvim_buf_is_valid(state.agentview_buf) then
+      local chan = vim.bo[state.agentview_buf].channel
+      if type(chan) == "number" and chan > 0 then
+        pcall(vim.fn.jobstop, chan)
+      end
+      pcall(vim.api.nvim_buf_delete, state.agentview_buf, { force = true })
+    end
+    state.agentview_buf = nil
+    return true
+  end
+
+  local cfg = agy_state.config
+  local bin = ((cfg and cfg.terminal_cmd) or "agy"):match("^(%S+)") or "agy"
+  local parts = { bin, "agentview" }
+  if opts.needs_you then
+    parts[#parts + 1] = "--needs-you"
+  end
+  if opts.extra_args and vim.trim(opts.extra_args) ~= "" then
+    parts[#parts + 1] = vim.trim(opts.extra_args)
+  end
+  local cmd_str = table.concat(parts, " ")
+  local cwd = utils.resolve_cwd(cfg.terminal.cwd, cfg.terminal.git_repo_cwd)
+
+  local width = math.max(50, math.floor(vim.o.columns * 0.85))
+  local height = math.max(14, math.floor(vim.o.lines * 0.82))
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[buf].bufhidden = "wipe"
+
+  local title = opts.needs_you and " Agy Agent View (Needs You) " or " Agy Agent View "
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor",
+    width = width,
+    height = height,
+    row = math.max(0, math.floor((vim.o.lines - height) / 2) - 1),
+    col = math.max(0, math.floor((vim.o.columns - width) / 2)),
+    style = "minimal",
+    border = "rounded",
+    title = title,
+    title_pos = "center",
+  })
+
+  state.agentview_buf = buf
+  state.agentview_win = win
+  vim.b[buf][OWNED_VAR] = true
+  pcall(vim.api.nvim_set_option_value, "filetype", "agy_agentview", { buf = buf })
+
+  local job_id = vim.fn.termopen(cmd_str, {
+    cwd = cwd,
+    on_exit = function()
+      vim.schedule(function()
+        if state.agentview_win and vim.api.nvim_win_is_valid(state.agentview_win) then
+          pcall(vim.api.nvim_win_close, state.agentview_win, true)
+        end
+        if state.agentview_buf and vim.api.nvim_buf_is_valid(state.agentview_buf) then
+          pcall(vim.api.nvim_buf_delete, state.agentview_buf, { force = true })
+        end
+        state.agentview_win = nil
+        state.agentview_buf = nil
+      end)
+    end,
+  })
+
+  if type(job_id) ~= "number" or job_id <= 0 then
+    pcall(vim.api.nvim_win_close, win, true)
+    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    state.agentview_win = nil
+    state.agentview_buf = nil
+    logger.error("agentview", "Failed to start: " .. cmd_str)
+    return false
+  end
+
+  vim.cmd("startinsert")
+  return true
 end
 
 -- Expose for tests

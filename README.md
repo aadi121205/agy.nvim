@@ -12,7 +12,8 @@ Modeled after the streamlined `claudecode.nvim` side-panel workflow — with nat
 - **`agy` Workflow Slash Picker (`<leader>a/` / `:AgySlash`)** — Trigger native `agy` workflows (`/plan`, `/fast`, `/goal`, `/grill-me`, `/boost`, `/teamwork`, `/browser`, `/learn`, `/schedule`, `/compact`, `/clear`, `/resume`, `/agents`, `/context`, `/usage`, `/mcp`) directly from Normal or Visual mode with automatic `@file` / `@file#Lstart-end` context.
 - **Inline Quick-Ask (`<leader>ap` / `:AgyAsk`)** — Pop open an inline prompt right over your code in Normal or Visual mode; automatically attaches `@file` or `@file#Lstart-end` and submits straight to `agy` without leaving your code window.
 - **Send LSP Diagnostics (`<leader>ax` / `:AgySendDiagnostics`)** — Collect LSP errors/warnings from the current buffer, visual range, cursor line, or all open workspace buffers, format them cleanly with `@file` + line/column/severity, and send (or auto-submit with `!`) to `agy`.
-- **Saved Conversations & Quota Dashboard** — Browse and resume past `agy` conversations (`<leader>al` / `:AgyConversations`) or inspect your live Google AI 5-hour & weekly quota remaining (`<leader>au` / `:AgyUsage`).
+- **Saved Conversations, Floating Agent View & Quota Dashboard** — Browse and resume past `agy` conversations (`<leader>al` / `:AgyConversations`), pop open `agy agentview` in a centered floating overlay (`<leader>av` / `:AgyAgentView`, or `<leader>aV` for `--needs-you`), or inspect your live Google AI 5-hour & weekly quota remaining (`<leader>au` / `:AgyUsage`).
+- **Statusline / Lualine Integration** — `require("agy").statusline()` and `require("agy").is_active()` render a compact status pill (`󱚣 Agy · Carbon Med [diff:1]`) whenever a session or diff is active.
 - **`@file#Lstart-end` Context Sending** — Send the current buffer (`<leader>ab`), visual selection (`<leader>as`), or selected files from `Snacks.explorer` / `Snacks.picker`, `neo-tree`, `nvim-tree`, `oil.nvim`, `mini.files`, or `netrw` directly into the `agy` prompt via bracketed paste (auto-launching `agy` if closed).
 - **Zero-Setup MCP IDE Tools & Side-by-Side Diffs** — Automatically registers a lightweight `nvim --clean -l` stdio MCP bridge (`agy-nvim`) in `~/.gemini/config/mcp_config.json` connected to an authenticated localhost HTTP server per Neovim instance:
   - `openDiff`: opens a native vertical side-by-side diff next to your code while keeping cursor focus in the `agy` terminal (`keep_terminal_focus = true`); accept with `<leader>aa` / `:w` or reject with `<leader>ad` / `:q`.
@@ -54,6 +55,8 @@ return {
       { "<leader>aM", "<cmd>AgySelectMode<cr>", desc = "Select execution mode" },
       { "<leader>al", "<cmd>AgyConversations<cr>", desc = "Pick/resume conversation" },
       { "<leader>au", "<cmd>AgyUsage<cr>", desc = "Show Agy quota usage" },
+      { "<leader>av", "<cmd>AgyAgentView<cr>", desc = "Agy Agent View (float)" },
+      { "<leader>aV", "<cmd>AgyAgentView!<cr>", desc = "Agy Agent View (needs you)" },
       { "<leader>ap", "<cmd>AgyAsk<cr>", mode = { "n", "v" }, desc = "Ask Agy (inline prompt)" },
       { "<leader>a/", "<cmd>AgySlash<cr>", mode = { "n", "v" }, desc = "Agy workflow (/plan, /grill-me, ...)" },
       { "<leader>ax", "<cmd>AgySendDiagnostics<cr>", mode = { "n", "v" }, desc = "Send LSP diagnostics" },
@@ -88,6 +91,7 @@ return {
 | `:AgySelectEffort[!]` | Pick reasoning effort (`none`, `low`, `medium`, `high`, `xhigh`, `max`) |
 | `:AgySelectMode[!]` | Pick execution mode (`accept-edits`, `auto`, `plan`) |
 | `:AgyConversations` | Browse and resume saved `agy` conversations |
+| `:AgyAgentView[!] [args]` | Toggle centered floating `agy agentview` overlay (`!` passes `--needs-you`) |
 | `:AgyUsage` | Open floating Google Antigravity quota dashboard |
 | `:AgyAdd [file] [start] [end]` | Add file/directory (default `%`) as an `@mention` |
 | `:AgySend` | Send active visual range or explorer selection to Agy |
