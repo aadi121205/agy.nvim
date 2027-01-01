@@ -3,6 +3,7 @@ local M = {}
 
 local logger = require("agy.logger")
 local utils = require("agy.utils")
+local watcher = require("agy.watcher")
 
 ---@class AgyTerminalState
 local state = {
@@ -474,10 +475,14 @@ function M.open(agy_state, opts)
       configure_split_window(term.win, width)
     end
     arm_readiness_watcher(term.buf, cfg)
+    if cfg.auto_reload ~= false then
+      watcher.start({ debounce_ms = cfg.auto_reload_debounce_ms, term_buf = term.buf })
+    end
 
     term:on("TermClose", function()
       local exit_code = vim.v.event and vim.v.event.status or 0
       local was_closing = state.closing
+      watcher.stop()
       reset_state()
       if cfg.terminal.auto_close ~= false then
         vim.schedule(function()
@@ -512,6 +517,7 @@ function M.open(agy_state, opts)
     on_exit = function(_, code)
       local was_closing = state.closing
       local closing_buf = state.buf
+      watcher.stop()
       reset_state()
       if cfg.terminal.auto_close ~= false and closing_buf then
         vim.schedule(function()
@@ -541,6 +547,9 @@ function M.open(agy_state, opts)
   attach_terminal_keymaps_and_marks(buf)
   configure_split_window(win, width)
   arm_readiness_watcher(buf, cfg)
+  if cfg.auto_reload ~= false then
+    watcher.start({ debounce_ms = cfg.auto_reload_debounce_ms, term_buf = buf })
+  end
 
   if focus then
     if cfg.terminal.auto_insert ~= false then
@@ -555,6 +564,7 @@ end
 
 ---Stop the running Agy terminal process and close its window/buffer.
 function M.close()
+  watcher.stop()
   local buf = M.get_active_bufnr()
   if not buf then
     reset_state()

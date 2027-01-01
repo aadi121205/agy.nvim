@@ -7,7 +7,9 @@ Modeled after the streamlined `claudecode.nvim` side-panel workflow — with nat
 ## Highlights
 
 - **Dedicated `0.18` Right Split Panel** — Works seamlessly with `folke/snacks.nvim` (or native Neovim `:terminal` fallback), preserving window layout, `winfixwidth`, and multi-line `<S-CR>` prompt editing without `<C-j>` window-navigation collisions.
+- **Live Real-Time Buffer Auto-Reload** — Combines debounced terminal output listeners with `libuv` directory `fs_event` watchers so files edited on disk by `agy` (in `accept-edits` / `auto` mode or background subagents) update live in open Neovim splits even while your cursor stays in the `agy` terminal (never overwriting unsaved buffers).
 - **Google-First Model, Effort & Mode Pickers** — Instant picker (`<leader>am` / `:AgySelectModel`) prioritizing **Gemini Neon**, **Gemini Carbon**, **Gemini Helium**, **Gemini Hydrogen**, and **Orchestrator**, with live background sync from `agy models`. Switching models while `agy` is running seamlessly continues your active conversation (`--continue --model <id>`). Also includes `:AgySelectEffort` (`none`..`max`) and `:AgySelectMode` (`accept-edits`, `auto`, `plan`).
+- **`agy` Workflow Slash Picker (`<leader>a/` / `:AgySlash`)** — Trigger native `agy` workflows (`/plan`, `/fast`, `/goal`, `/grill-me`, `/boost`, `/teamwork`, `/browser`, `/learn`, `/schedule`, `/compact`, `/clear`, `/resume`, `/agents`, `/context`, `/usage`, `/mcp`) directly from Normal or Visual mode with automatic `@file` / `@file#Lstart-end` context.
 - **Inline Quick-Ask (`<leader>ap` / `:AgyAsk`)** — Pop open an inline prompt right over your code in Normal or Visual mode; automatically attaches `@file` or `@file#Lstart-end` and submits straight to `agy` without leaving your code window.
 - **Send LSP Diagnostics (`<leader>ax` / `:AgySendDiagnostics`)** — Collect LSP errors/warnings from the current buffer, visual range, cursor line, or all open workspace buffers, format them cleanly with `@file` + line/column/severity, and send (or auto-submit with `!`) to `agy`.
 - **Saved Conversations & Quota Dashboard** — Browse and resume past `agy` conversations (`<leader>al` / `:AgyConversations`) or inspect your live Google AI 5-hour & weekly quota remaining (`<leader>au` / `:AgyUsage`).
@@ -53,6 +55,7 @@ return {
       { "<leader>al", "<cmd>AgyConversations<cr>", desc = "Pick/resume conversation" },
       { "<leader>au", "<cmd>AgyUsage<cr>", desc = "Show Agy quota usage" },
       { "<leader>ap", "<cmd>AgyAsk<cr>", mode = { "n", "v" }, desc = "Ask Agy (inline prompt)" },
+      { "<leader>a/", "<cmd>AgySlash<cr>", mode = { "n", "v" }, desc = "Agy workflow (/plan, /grill-me, ...)" },
       { "<leader>ax", "<cmd>AgySendDiagnostics<cr>", mode = { "n", "v" }, desc = "Send LSP diagnostics" },
       { "<leader>aX", "<cmd>AgySendDiagnostics! workspace<cr>", desc = "Fix workspace diagnostics" },
       { "<leader>ab", "<cmd>AgyAdd %<cr>", desc = "Add buffer" },
@@ -78,6 +81,7 @@ return {
 | `:AgyFocus [args]` | Focus Agy if unfocused, or hide if already focused |
 | `:AgyOpen [args]` / `:AgyClose` | Open or stop/close the Agy terminal session |
 | `:AgyAsk[!] [prompt]` | Inline prompt with automatic `@file` or `@file#Lstart-end` context (`!` omits file context) |
+| `:AgySlash[!] [cmd] [prompt]` | Pick or run an `agy` workflow (`/plan`, `/fast`, `/goal`, `/grill-me`, `/boost`, `/compact`, etc.) |
 | `:AgySendDiagnostics[!] [buffer\|line\|workspace]` | Send LSP diagnostics to Agy (`!` auto-submits a fix request) |
 | `:AgySelectModel[!] [args]` | Pick a Google Gemini / Orchestrator model (`!` starts fresh without `--continue`) |
 | `:AgyRefreshModels` | Force-refresh model list from `agy models` and open picker |

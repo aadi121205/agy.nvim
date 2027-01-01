@@ -247,4 +247,104 @@ function M.ask(agy_state, opts)
   end)
 end
 
+---Execute or pick an `agy` workflow slash command (`:AgySlash[!] [command] [prompt]`).
+---  - `immediate` commands (`/compact`, `/clear`, `/fast`, etc.) submit right away.
+---  - `overlay` commands (`/resume`, `/agents`, `/mcp`) submit and focus the Agy TUI.
+---  - `prompt` workflows (`/plan`, `/goal`, `/grill-me`, `/boost`, etc.) attach `@file` or
+---    `@file#Lstart-end` context and prompt for instructions (empty `<CR>` inserts into Agy TUI).
+---@param agy_state table
+---@param opts? { raw_args?: string, has_visual?: boolean, line1?: integer, line2?: integer, no_context?: boolean }
+function M.slash(agy_state, opts)
+  opts = opts or {}
+  local catalog = agy_state.config.slash_commands or {}
+  local mention = resolve_ask_context(agy_state, opts)
+
+  ---@param entry { slash: string, kind?: string, desc?: string }
+  ---@param explicit_prompt? string
+  local function execute_slash(entry, explicit_prompt)
+    local cmd_token = entry.slash:sub(1, 1) == "/" and entry.slash or ("/" .. entry.slash)
+    local kind = entry.kind or "prompt"
+
+    if kind == "immediate" and (not explicit_prompt or explicit_prompt == "") then
+      terminal.send_text(agy_state, cmd_token, {
+        submit = true,
+        focus = agy_state.config.focus_after_send,
+      })
+      return
+    end
+
+    if kind == "overlay" and (not explicit_prompt or explicit_prompt == "") then
+      terminal.send_text(agy_state, cmd_token, {
+        submit = true,
+        focus = true,
+      })
+      return
+    end
+
+    if explicit_prompt and vim.trim(explicit_prompt) ~= "" then
+      local body = mention and (mention .. " " .. vim.trim(explicit_prompt)) or vim.trim(explicit_prompt)
+      terminal.send_text(agy_state, cmd_token .. " " .. body, {
+        submit = true,
+        focus = agy_state.config.focus_after_send,
+      })
+      return
+    end
+
+    local ctx_hint = mention and (" (" .. mention .. ")") or ""
+    vim.ui.input({
+      prompt = string.format("%s%s [Enter empty to continue in Agy]: ", cmd_token, ctx_hint),
+    }, function(input)
+      if input == nil then
+        return
+      end
+      local trimmed = vim.trim(input)
+      if trimmed == "" then
+        local prefix = mention and (cmd_token .. " " .. mention .. " ") or (cmd_token .. " ")
+        terminal.send_text(agy_state, prefix, {
+          submit = false,
+          focus = true,
+        })
+      else
+        local body = mention and (mention .. " " .. trimmed) or trimmed
+        terminal.send_text(agy_state, cmd_token .. " " .. body, {
+          submit = true,
+          focus = agy_state.config.focus_after_send,
+        })
+      end
+    end)
+  end
+
+  local raw = type(opts.raw_args) == "string" and vim.trim(opts.raw_args) or ""
+  if raw ~= "" then
+    local first, rest = raw:match("^(%S+)%s*(.*)$")
+    local normalized = first:sub(1, 1) == "/" and first or ("/" .. first)
+    local matched = nil
+    for _, item in ipairs(catalog) do
+      if item.slash == normalized then
+        matched = item
+        break
+      end
+    end
+    execute_slash(matched or { slash = normalized, kind = "prompt" }, rest ~= "" and rest or nil)
+    return
+  end
+
+  if #catalog == 0 then
+    logger.warn("slash", "No Agy slash commands configured")
+    return
+  end
+
+  vim.ui.select(catalog, {
+    prompt = mention and string.format("Agy Workflow (%s):", mention) or "Agy Workflow / Slash Command:",
+    format_item = function(item)
+      return string.format("%-14s — %s", item.slash, item.desc or "")
+    end,
+  }, function(choice)
+    if not choice then
+      return
+    end
+    execute_slash(choice, nil)
+  end)
+end
+
 return M

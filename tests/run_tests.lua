@@ -401,6 +401,122 @@ test("AgyAsk attaches @file or @file#Lstart-end context via vim.ui.input and sub
   terminal.send_text = orig_send
 end)
 
+test("Live buffer auto-reload watcher updates open buffers when edited on disk without clobbering dirty buffers", function()
+  local watcher = require("agy.watcher")
+  local watched_file = tmp_root .. "/live_reload.lua"
+  local wf = assert(io.open(watched_file, "w"))
+  wf:write("return 'v1'\n")
+  wf:close()
+
+  vim.cmd("edit " .. vim.fn.fnameescape(watched_file))
+  local buf = vim.api.nvim_get_current_buf()
+  assert(vim.api.nvim_buf_get_lines(buf, 0, -1, false)[1] == "return 'v1'")
+
+  watcher.start({ debounce_ms = 50 })
+  assert(watcher.is_active(), "expected watcher active")
+
+  -- Simulate external disk write by agy (ensure mtime advances or file size changes so checktime detects change)
+  local wf2 = assert(io.open(watched_file, "w"))
+  wf2:write("return 'v2_updated_by_agy'\n-- extra line\n")
+  wf2:close()
+  watcher.schedule_reload()
+
+  assert(
+    wait_until(function()
+      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      return lines[1] == "return 'v2_updated_by_agy'" and #lines == 2
+    end, 2000),
+    "expected open buffer to live-reload external disk edit"
+  )
+
+  -- Ensure dirty (unsaved user edits) buffer is NOT overwritten
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "return 'unsaved_user_edit'" })
+  assert(vim.bo[buf].modified == true)
+
+  local wf3 = assert(io.open(watched_file, "w"))
+  wf3:write("return 'v3_disk'\n")
+  wf3:close()
+  watcher._trigger_checktime()
+
+  assert(
+    vim.api.nvim_buf_get_lines(buf, 0, -1, false)[1] == "return 'unsaved_user_edit'",
+    "dirty buffer should never be overwritten by auto-reload"
+  )
+  vim.cmd("edit!")
+end)
+
+test("AgySlash workflow picker handles prompt, empty-input TUI handoff, immediate, and direct CLI calls", function()
+  local slash_file = tmp_root .. "/broken.lua"
+  vim.cmd("edit " .. vim.fn.fnameescape(slash_file))
+
+  local orig_select = vim.ui.select
+  local orig_input = vim.ui.input
+  local orig_send = terminal.send_text
+
+  local sent_calls = {}
+  terminal.send_text = function(_, text, opts)
+    sent_calls[#sent_calls + 1] = { text = text, opts = opts }
+    return true, nil
+  end
+
+  -- 1. Visual/range /plan + prompt -> submits "/plan @broken.lua#L1-2 design clean API"
+  vim.ui.select = function(items, _, on_choice)
+    for _, it in ipairs(items) do
+      if it.slash == "/plan" then
+        on_choice(it)
+        return
+      end
+    end
+  end
+  vim.ui.input = function(_, on_confirm)
+    on_confirm("design clean API")
+  end
+  vim.cmd("1,2AgySlash")
+  assert(#sent_calls == 1)
+  assert(sent_calls[1].text == "/plan @broken.lua#L1-2 design clean API", "got: " .. tostring(sent_calls[1].text))
+  assert(sent_calls[1].opts.submit == true)
+
+  -- 2. Empty <CR> on /grill-me -> inserts "/grill-me @broken.lua " without submitting & focuses terminal
+  vim.ui.select = function(items, _, on_choice)
+    for _, it in ipairs(items) do
+      if it.slash == "/grill-me" then
+        on_choice(it)
+        return
+      end
+    end
+  end
+  vim.ui.input = function(_, on_confirm)
+    on_confirm("")
+  end
+  vim.cmd("AgySlash")
+  assert(#sent_calls == 2)
+  assert(sent_calls[2].text == "/grill-me @broken.lua ", "got: " .. tostring(sent_calls[2].text))
+  assert(sent_calls[2].opts.submit == false and sent_calls[2].opts.focus == true)
+
+  -- 3. Immediate command (/compact) -> submits "/compact" without opening vim.ui.input
+  vim.ui.select = function(items, _, on_choice)
+    for _, it in ipairs(items) do
+      if it.slash == "/compact" then
+        on_choice(it)
+        return
+      end
+    end
+  end
+  vim.cmd("AgySlash")
+  assert(#sent_calls == 3)
+  assert(sent_calls[3].text == "/compact" and sent_calls[3].opts.submit == true)
+
+  -- 4. Direct CLI invocation with ! (:AgySlash! boost check concurrency) -> omits @file context
+  vim.cmd("AgySlash! boost check concurrency")
+  assert(#sent_calls == 4)
+  assert(sent_calls[4].text == "/boost check concurrency", "got: " .. tostring(sent_calls[4].text))
+  assert(sent_calls[4].opts.submit == true)
+
+  vim.ui.select = orig_select
+  vim.ui.input = orig_input
+  terminal.send_text = orig_send
+end)
+
 pcall(vim.cmd, "AgyClose")
 pcall(agy.stop)
 vim.fn.delete(tmp_root, "rf")

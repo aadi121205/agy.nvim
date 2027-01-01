@@ -25,6 +25,8 @@ M.defaults = {
   log_level = "info",
   track_selection = true,
   focus_after_send = false,
+  auto_reload = true, -- live-reload open Neovim buffers in real time as agy edits files on disk
+  auto_reload_debounce_ms = 200,
   visual_demotion_delay_ms = 50,
   diff_opts = {
     layout = "vertical", -- "vertical" | "horizontal"
@@ -88,6 +90,24 @@ M.defaults = {
     { name = "Auto (autonomous execution)", value = "auto" },
     { name = "Plan (research & plan before editing)", value = "plan" },
   },
+  slash_commands = {
+    { slash = "/plan", kind = "prompt", desc = "Research codebase & draft a step-by-step plan before editing" },
+    { slash = "/fast", kind = "immediate", desc = "Switch to direct, low-overhead fast execution" },
+    { slash = "/goal", kind = "prompt", desc = "Run thoroughly toward a goal without stopping early" },
+    { slash = "/grill-me", kind = "prompt", desc = "Interactive interview to resolve design decisions" },
+    { slash = "/boost", kind = "prompt", desc = "Deep thinking, multiple perspectives & rigorous verification" },
+    { slash = "/teamwork", kind = "prompt", desc = "Coordinate a team of autonomous agents on a large project" },
+    { slash = "/browser", kind = "prompt", desc = "Web browsing, searching, or web app interaction" },
+    { slash = "/learn", kind = "prompt", desc = "Persist a correction or setup lesson for future tasks" },
+    { slash = "/schedule", kind = "prompt", desc = "Schedule a recurring instruction or one-shot timer" },
+    { slash = "/compact", kind = "immediate", desc = "Compact & summarize conversation to free context window" },
+    { slash = "/clear", kind = "immediate", desc = "Clear conversation history and start fresh" },
+    { slash = "/resume", kind = "overlay", desc = "Open Agy interactive conversation switcher" },
+    { slash = "/agents", kind = "overlay", desc = "Open subagent & background tasks panel" },
+    { slash = "/context", kind = "immediate", desc = "Inspect context window capacity & token usage" },
+    { slash = "/usage", kind = "immediate", desc = "Print plan quota summary inside Agy" },
+    { slash = "/mcp", kind = "overlay", desc = "Inspect, restart, or authenticate MCP servers" },
+  },
 }
 
 local VALID_LOG_LEVELS = { trace = true, debug = true, info = true, warn = true, error = true }
@@ -117,6 +137,7 @@ function M.validate(cfg)
   )
   assert(type(cfg.track_selection) == "boolean", "track_selection must be a boolean")
   assert(type(cfg.focus_after_send) == "boolean", "focus_after_send must be a boolean")
+  assert(type(cfg.auto_reload) == "boolean", "auto_reload must be a boolean")
 
   assert(type(cfg.terminal) == "table", "terminal must be a table")
   assert(VALID_PROVIDERS[cfg.terminal.provider], "terminal.provider must be 'auto', 'snacks', or 'native'")

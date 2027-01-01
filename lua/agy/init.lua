@@ -14,6 +14,7 @@ local models = require("agy.models")
 local selection = require("agy.selection")
 local terminal = require("agy.terminal")
 local utils = require("agy.utils")
+local watcher = require("agy.watcher")
 
 M.version = "0.1.0"
 do
@@ -356,6 +357,44 @@ local function register_commands()
     desc = "Open inline prompt to ask Agy with automatic @file or @file#Lstart-end context (! omits file context)",
   })
 
+  vim.api.nvim_create_user_command("AgySlash", function(opts)
+    local mode = vim.fn.mode()
+    local is_live_visual = (mode == "v" or mode == "V" or mode == "\22")
+    local has_range = (opts.range and opts.range > 0) or is_live_visual
+    local r1 = (opts.range and opts.range > 0) and opts.line1 or nil
+    local r2 = (opts.range and opts.range > 0) and opts.line2 or nil
+    if not r1 and is_live_visual then
+      r1, r2 = vim.fn.line("v"), vim.fn.line(".")
+      if r1 > r2 then
+        r1, r2 = r2, r1
+      end
+    end
+    exit_visual_mode_if_needed()
+
+    actions.slash(M.state, {
+      raw_args = opts.args ~= "" and opts.args or nil,
+      has_visual = has_range,
+      line1 = r1,
+      line2 = r2,
+      no_context = opts.bang,
+    })
+  end, {
+    nargs = "*",
+    range = true,
+    bang = true,
+    complete = function(arg_lead)
+      local out = {}
+      for _, item in ipairs(M.state.config.slash_commands or {}) do
+        local name = item.slash:gsub("^/", "")
+        if arg_lead == "" or item.slash:find(arg_lead, 1, true) == 1 or name:find(arg_lead, 1, true) == 1 then
+          out[#out + 1] = item.slash
+        end
+      end
+      return out
+    end,
+    desc = "Pick or run an Agy workflow slash command (/plan, /fast, /goal, /grill-me, /boost, /compact, etc.)",
+  })
+
   vim.api.nvim_create_user_command("AgySelectModel", function(opts)
     models.select_model(M.state, {
       fresh = opts.bang,
@@ -445,6 +484,7 @@ local function register_commands()
         (mcp_st.registered and mcp_st.matches_current) and "registered" or "not registered (:AgyMcpInstall)"
       ),
       string.format("Terminal: %s", terminal.is_running() and (terminal.is_visible() and "running (visible)" or "running (hidden)") or "idle"),
+      string.format("Live Auto-Reload: %s", watcher.is_active() and "active" or "idle"),
       string.format("Model: %s", M.state.selected_model or M.state.config.model or "(agy default)"),
       string.format("Effort: %s", M.state.selected_effort or M.state.config.effort or "(model default)"),
       string.format("Mode: %s", M.state.selected_mode or M.state.config.mode or "(settings default)"),
@@ -503,6 +543,7 @@ function M.setup(user_config)
     vim.api.nvim_create_autocmd("VimLeavePre", {
       group = M.state.exit_augroup,
       callback = function()
+        pcall(watcher.stop)
         pcall(terminal.close)
         pcall(M.stop)
       end,
