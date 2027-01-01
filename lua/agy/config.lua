@@ -46,6 +46,7 @@ M.defaults = {
     git_repo_cwd = false,
     cwd_provider = nil,
     snacks_win_opts = {},
+    nav_keys = true, -- map Ctrl-hjkl and Alt-Arrows in Agy terminal-mode to jump directly to adjacent panes
     startup_settle_ms = 400,
     startup_max_wait_ms = 1600,
   },

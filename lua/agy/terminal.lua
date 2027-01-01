@@ -156,8 +156,28 @@ local function compute_split_width(config)
   return math.max(20, math.floor(vim.o.columns * pct))
 end
 
+---@param dir "h"|"j"|"k"|"l"
+local function nav_from_terminal(dir)
+  vim.cmd("stopinsert")
+  local ok, smart_splits = pcall(require, "smart-splits")
+  if ok and smart_splits then
+    local fn_name = ({
+      h = "move_cursor_left",
+      j = "move_cursor_down",
+      k = "move_cursor_up",
+      l = "move_cursor_right",
+    })[dir]
+    if fn_name and type(smart_splits[fn_name]) == "function" then
+      smart_splits[fn_name]()
+      return
+    end
+  end
+  vim.cmd("wincmd " .. dir)
+end
+
 ---@param buf integer
-local function attach_terminal_keymaps_and_marks(buf)
+---@param config? table
+local function attach_terminal_keymaps_and_marks(buf, config)
   if not (buf and vim.api.nvim_buf_is_valid(buf)) then
     return
   end
@@ -172,6 +192,25 @@ local function attach_terminal_keymaps_and_marks(buf)
       pcall(vim.api.nvim_chan_send, chan, "\27[13;2u")
     end
   end, { buffer = buf, silent = true, desc = "Insert newline in Agy prompt" })
+
+  -- Direct 1-keystroke pane navigation out of Agy terminal (both Ctrl-hjkl and Alt-Arrows)
+  if not config or not config.terminal or config.terminal.nav_keys ~= false then
+    local nav_maps = {
+      { "<C-h>", "h", "Go to left window" },
+      { "<C-j>", "j", "Go to lower window" },
+      { "<C-k>", "k", "Go to upper window" },
+      { "<C-l>", "l", "Go to right window" },
+      { "<A-Left>", "h", "Go to left window" },
+      { "<A-Down>", "j", "Go to lower window" },
+      { "<A-Up>", "k", "Go to upper window" },
+      { "<A-Right>", "l", "Go to right window" },
+    }
+    for _, m in ipairs(nav_maps) do
+      vim.keymap.set("t", m[1], function()
+        nav_from_terminal(m[2])
+      end, { buffer = buf, silent = true, desc = m[3] })
+    end
+  end
 end
 
 ---@param win integer
@@ -460,6 +499,11 @@ function M.open(agy_state, opts)
         relative = "editor",
         enter = focus and true or false,
         bo = { filetype = "agy" },
+        -- Disable Snacks' double-Esc -> stopinsert timer so Esc/Esc-Esc reaches `agy` TUI
+        -- natively (clearing prompt / opening rewind view) with zero 200ms Esc delay.
+        keys = {
+          term_normal = false,
+        },
       }, cfg.terminal.snacks_win_opts or {}),
     }
 
@@ -474,7 +518,7 @@ function M.open(agy_state, opts)
     state.win = term.win
     state.job_id = vim.bo[term.buf].channel
 
-    attach_terminal_keymaps_and_marks(term.buf)
+    attach_terminal_keymaps_and_marks(term.buf, cfg)
     if term.win and vim.api.nvim_win_is_valid(term.win) then
       configure_split_window(term.win, width)
     end
@@ -553,7 +597,7 @@ function M.open(agy_state, opts)
   state.win = win
   state.job_id = job_id
 
-  attach_terminal_keymaps_and_marks(buf)
+  attach_terminal_keymaps_and_marks(buf, cfg)
   configure_split_window(win, width)
   arm_readiness_watcher(buf, cfg)
   if cfg.auto_reload ~= false then
